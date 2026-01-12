@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Overtake Cars</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+html,body{
+  margin:0;
+  padding:0;
+  background:black;
+  overflow:hidden;
+  font-family: Arial, sans-serif;
+}
+canvas{display:block;margin:auto}
+button{
+  font-size:16px;
+  padding:8px 14px;
+}
+#mobileUI{
+  position:fixed;
+  bottom:20px;
+  width:100%;
+  display:none;
+  justify-content:space-between;
+  padding:0 30px;
+}
+.touch{
+  width:70px;height:70px;
+  border-radius:50%;
+  background:rgba(0,255,255,0.8);
+  font-size:30px;
+  display:flex;
+  justify-content:center;
+  align-items:center;
+}
+#pause{
+  position:fixed;
+  top:10px;
+  right:10px;
+}
+</style>
+</head>
+
+<body>
+
+<canvas id="c"></canvas>
+<button id="pause">⏸</button>
+
+<div id="mobileUI">
+  <div class="touch" id="left">⬅</div>
+  <div class="touch" id="right">➡</div>
+</div>
+
+<script>
+const c=document.getElementById("c");
+const x=c.getContext("2d");
+
+let mobile=innerWidth<768;
+let W,H;
+function resize(){
+  W=mobile?innerWidth:420;
+  H=mobile?innerHeight:650;
+  c.width=W;c.height=H;
+}
+resize();addEventListener("resize",resize);
+
+const lanes=[W*0.25-30,W*0.5-30,W*0.75-30];
+let state="intro"; // intro how play over garage
+let paused=false;
+
+let score=0;
+let coins=Number(localStorage.coins||0);
+let high=Number(localStorage.high||0);
+
+let player={
+  lane:1,
+  x:lanes[1],
+  y:H-140,
+  speed:5,
+  car:0
+};
+
+const cars=[
+  {name:"Basic",speed:5,price:0},
+  {name:"Sport GT",speed:7,price:104},
+  {name:"Turbo X",speed:9,price:250}
+];
+let owned=[true,false,false];
+
+let enemies=[];
+let roadY=0;
+let night=false;
+
+/* INPUT */
+document.addEventListener("keydown",e=>{
+  if(mobile) return;
+  if(e.key==="ArrowLeft"&&player.lane>0) player.lane--;
+  if(e.key==="ArrowRight"&&player.lane<2) player.lane++;
+  if(e.key==="p") paused=!paused;
+  if(e.key===" "){
+    if(state==="intro") state="how";
+    else if(state==="how") start();
+    else if(state==="over") state="garage";
+    else if(state==="garage") start();
+  }
+});
+
+left.ontouchstart=()=>{if(player.lane>0)player.lane--;}
+right.ontouchstart=()=>{if(player.lane<2)player.lane++;}
+pause.onclick=()=>paused=!paused;
+if(mobile) mobileUI.style.display="flex";
+
+/* GAME */
+function start(){
+  score=0;
+  enemies=[];
+  player.lane=1;
+  state="play";
+}
+
+function spawnEnemy(){
+  if(enemies.length>=2) return;
+  let used=enemies.map(e=>e.lane);
+  let free=[0,1,2].filter(l=>!used.includes(l));
+  let lane=free[Math.floor(Math.random()*free.length)];
+  enemies.push({lane,y:-120});
+}
+
+/* DRAW */
+function neon(t,xp,yp,s,c){
+  x.font=s+"px Arial Black";
+  x.fillStyle=c;
+  x.shadowColor=c;
+  x.shadowBlur=15;
+  x.fillText(t,xp,yp);
+  x.shadowBlur=0;
+}
+
+function drawRoad(){
+  x.fillStyle=night?"#111":"#555";
+  x.fillRect(0,0,W,H);
+  roadY+=4;
+  for(let i=0;i<10;i++){
+    x.strokeStyle="white";
+    x.beginPath();
+    x.moveTo(W/2,(i*80+roadY)%H);
+    x.lineTo(W/2,(i*80+40+roadY)%H);
+    x.stroke();
+  }
+}
+
+function drawBuilding(px){
+  x.fillStyle=`hsl(${Math.random()*360},80%,60%)`;
+  x.fillRect(px,Math.random()*200,50,300);
+}
+
+function drawPlayer(){
+  let px=lanes[player.lane];
+  player.x+=(px-player.x)*0.2;
+
+  // sports car
+  x.fillStyle="red";
+  x.fillRect(player.x,player.y,60,90);
+  x.fillStyle="#0ff";
+  x.fillRect(player.x+10,player.y+15,40,20); // glass
+  x.fillStyle="yellow";
+  x.fillRect(player.x+10,player.y,10,6);
+  x.fillRect(player.x+40,player.y,10,6);
+  x.fillStyle="black";
+  x.fillRect(player.x-5,player.y+15,5,20);
+  x.fillRect(player.x+60,player.y+15,5,20);
+}
+
+function drawEnemy(e){
+  let ex=lanes[e.lane];
+  x.fillStyle="#888";
+  x.fillRect(ex,e.y,60,90);
+  x.fillStyle="#9cf";
+  x.fillRect(ex+10,e.y+20,40,20);
+  x.fillStyle="yellow";
+  x.fillRect(ex+15,e.y+80,10,6);
+  x.fillRect(ex+35,e.y+80,10,6);
+  x.fillStyle="black";
+  x.fillRect(ex-5,e.y+20,5,20);
+  x.fillRect(ex+60,e.y+20,5,20);
+}
+
+/* LOOP */
+function loop(){
+  x.clearRect(0,0,W,H);
+
+  if(state==="intro"){
+    neon("OVERTAKE CARS",W/2-160,H/2-30,36,"cyan");
+    neon(mobile?"TOUCH TO PLAY":"PRESS SPACE",W/2-130,H/2+20,20,"magenta");
+  }
+
+  else if(state==="how"){
+    neon("HOW TO PLAY",W/2-130,160,28,"cyan");
+    neon(mobile?"TAP LEFT / RIGHT":"ARROW KEYS",80,240,18,"white");
+    neon("DODGE ENEMY CARS",80,280,18,"white");
+    neon(mobile?"TOUCH TO START":"PRESS SPACE",80,340,18,"magenta");
+  }
+
+  else if(state==="play"){
+    drawRoad();
+
+    if(score%50===0&&score>0) night=!night;
+
+    if(!paused){
+      if(Math.random()<0.03) spawnEnemy();
+      enemies.forEach(e=>e.y+=cars[player.car].speed);
+    }
+
+    drawPlayer();
+
+    for(let i=0;i<enemies.length;i++){
+      let e=enemies[i];
+      drawEnemy(e);
+
+      if(
+        player.x<lanes[e.lane]+60 &&
+        player.x+60>lanes[e.lane] &&
+        player.y<e.y+90 &&
+        player.y+90>e.y
+      ){
+        state="over";
+        high=Math.max(high,score);
+        coins+=score;
+        localStorage.high=high;
+        localStorage.coins=coins;
+      }
+
+      if(e.y>H){
+        enemies.splice(i,1);
+        score++;
+      }
+    }
+
+    x.fillStyle="white";
+    x.fillText("Score: "+score,10,30);
+    x.fillText("High: "+high,10,50);
+    x.fillText("₹ "+coins,10,70);
+
+    if(paused) neon("PAUSED",W/2-70,H/2,30,"yellow");
+  }
+
+  else if(state==="over"){
+    neon("GAME OVER",W/2-130,H/2-20,32,"red");
+    neon(mobile?"TOUCH GARAGE":"SPACE FOR GARAGE",W/2-160,H/2+30,18,"cyan");
+  }
+
+  else if(state==="garage"){
+    neon("GARAGE",W/2-70,120,30,"cyan");
+    cars.forEach((c,i)=>{
+      let y=200+i*80;
+      neon(c.name+" ₹"+c.price,80,y,18,"white");
+      if(!owned[i]&&coins>=c.price){
+        neon("PURCHASE",260,y,16,"magenta");
+      }
+    });
+    neon(mobile?"TOUCH TO PLAY":"PRESS SPACE",W/2-120,H-80,18,"cyan");
+  }
+
+  requestAnimationFrame(loop);
+}
+loop();
+</script>
+</body>
+</html>
